@@ -333,7 +333,7 @@ function renameTarget(document: TextDocument, offset: number) {
   const target = stateAt(analysis.scopes, offset)
   if (!target || !target.scope.declarations.has(target.name)) return undefined
   const nodes = occurrences(target).map((o) => o.node)
-  if (nodes.some((node) => overlapsSpan(analysis.template.spans, node.offset, node.offset + node.length))) return undefined
+  if (nodes.some((node) => overlapsSpan(analysis.template, node.offset, node.offset + node.length))) return undefined
   return { analysis, target, nodes }
 }
 
@@ -369,9 +369,7 @@ function formatEdits(document: TextDocument, range: Range, options: { tabSize: n
   const analysis = analysisOf(document)
   const edits = serviceFor(analysis).format(analysis.masked, range, options)
   // An edit touching a span would rewrite template syntax the formatter only saw as padding.
-  return edits.filter(
-    (edit) => !overlapsSpan(analysis.template.spans, document.offsetAt(edit.range.start), document.offsetAt(edit.range.end)),
-  )
+  return edits.filter((edit) => !overlapsSpan(analysis.template, document.offsetAt(edit.range.start), document.offsetAt(edit.range.end)))
 }
 
 connection.onDocumentFormatting(({ textDocument, options }) => {

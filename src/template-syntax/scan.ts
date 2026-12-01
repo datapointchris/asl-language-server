@@ -47,9 +47,19 @@ export interface LoopScope {
   end: number
 }
 
+// The spans' starts in ascending order, and at each position the largest end among the spans up
+// to it. A skipped branch is pushed after the spans inside it, so `spans` is not in start order,
+// and one span may end past a later one. The running maximum answers an overlap query with one
+// binary search, where a scan of every span would make each caller's loop quadratic.
+export interface SpanOverlapIndex {
+  starts: number[]
+  maxEnds: number[]
+}
+
 export interface ScannedTemplate {
   masked: string
   spans: Span[]
+  overlapIndex: SpanOverlapIndex
   loops: LoopScope[]
 }
 
@@ -203,7 +213,19 @@ export function scanTemplate(text: string, format: Format): ScannedTemplate {
     i++
   }
 
-  return { masked: out.join(''), spans, loops }
+  return { masked: out.join(''), spans, overlapIndex: indexOverlaps(spans), loops }
+}
+
+function indexOverlaps(spans: Span[]): SpanOverlapIndex {
+  const sorted = [...spans].sort((a, b) => a.start - b.start)
+  const starts = sorted.map((span) => span.start)
+  const maxEnds: number[] = []
+  let maxEnd = -Infinity
+  for (const span of sorted) {
+    maxEnd = Math.max(maxEnd, span.end)
+    maxEnds.push(maxEnd)
+  }
+  return { starts, maxEnds }
 }
 
 function directiveKeyword(expression: string): DirectiveKeyword {
@@ -220,6 +242,16 @@ export function spanAt(spans: Span[], offset: number): Span | undefined {
   return spans.find((span) => span.kind !== 'skipped' && offset >= span.start && offset <= span.end)
 }
 
-export function overlapsSpan(spans: Span[], start: number, end: number): boolean {
-  return spans.some((span) => (start === end ? start > span.start && start < span.end : start < span.end && span.start < end))
+// Whether [start, end) overlaps a span, or for an empty range, whether `start` lies strictly
+// inside one. Both come to one test: some span starts before `end` and ends after `start`.
+export function overlapsSpan(template: ScannedTemplate, start: number, end: number): boolean {
+  const { starts, maxEnds } = template.overlapIndex
+  let low = 0
+  let high = starts.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (starts[middle] < end) low = middle + 1
+    else high = middle
+  }
+  return low > 0 && maxEnds[low - 1] > start
 }

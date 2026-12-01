@@ -45,8 +45,8 @@ export function graphTouchedByTemplate(template: ScannedTemplate, scopes: StateS
   }
   return scopes.some(
     (scope) =>
-      [...scope.declarations.values()].some((node) => overlapsSpan(template.spans, node.offset, node.offset + node.length)) ||
-      scope.references.some(({ node }) => overlapsSpan(template.spans, node.offset, node.offset + node.length)),
+      [...scope.declarations.values()].some((node) => overlapsSpan(template, node.offset, node.offset + node.length)) ||
+      scope.references.some(({ node }) => overlapsSpan(template, node.offset, node.offset + node.length)),
   )
 }
 
@@ -60,7 +60,7 @@ export function withoutTemplateNoise(
     if (graphTouched && typeof diagnostic.message === 'string' && GRAPH_MESSAGES.has(diagnostic.message)) return false
     const start = document.offsetAt(diagnostic.range.start)
     const end = document.offsetAt(diagnostic.range.end)
-    return !overlapsSpan(template.spans, start, end === start ? end + 1 : end)
+    return !overlapsSpan(template, start, end === start ? end + 1 : end)
   })
 }
 
