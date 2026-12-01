@@ -27,6 +27,7 @@ against what fills them.
 `
 
 const TRANSPORTS = ['--stdio', '--node-ipc', '--socket', '--pipe']
+const FLAGS = [...TRANSPORTS, '--version', '--help']
 
 if (process.argv.includes('--version')) {
   process.stdout.write(`${VERSION}\n`)
@@ -42,17 +43,22 @@ if (!args.some((arg) => TRANSPORTS.some((flag) => arg.startsWith(flag)))) {
   process.exit(2)
 }
 
-// The error for a start with no transport. It names the first argument it refused and the
-// transports it takes. It suggests a transport that is a prefix or near spelling of that
-// argument, and points at --help for usage.
+// The error for a start with no transport. It names the first argument it refused, as a flag
+// where it starts with '-' and otherwise as a file the server does not take, and the transports
+// it takes. It suggests any flag that is a prefix or near spelling of that argument, and points
+// at --help for usage.
 function refusal(args: string[]): string {
   const lines: string[] = []
   const refused = args[0]
   if (refused === undefined) {
     lines.push('asl-language-server: no transport given')
   } else {
-    lines.push(`asl-language-server: unknown argument '${refused}'; it takes no files`)
-    const near = TRANSPORTS.filter((flag) => (refused.length >= 3 && flag.startsWith(refused)) || editDistance(refused, flag) <= 2)
+    lines.push(
+      refused.startsWith('-')
+        ? `asl-language-server: unknown flag '${refused}'`
+        : `asl-language-server: unknown argument '${refused}'; it takes no files`,
+    )
+    const near = FLAGS.filter((flag) => (refused.length >= 3 && flag.startsWith(refused)) || editDistance(refused, flag) <= 2)
     if (near.length > 0) lines.push(`Did you mean ${near.join(' or ')}?`)
   }
   lines.push(`It starts on one transport: ${TRANSPORTS.join(', ')}.`)
