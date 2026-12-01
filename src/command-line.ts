@@ -10,6 +10,17 @@ Language server for Amazon States Language: *.asl.json, *.asl.yaml and
 
 Usage: asl-language-server --stdio
 
+Transports, one per start:
+  --stdio          speak the Language Server Protocol on stdin and stdout,
+                   which is how an editor starts it
+  --node-ipc       speak it over the IPC channel of a Node parent process
+  --socket=<port>  connect to the editor's TCP port on 127.0.0.1
+  --pipe=<name>    connect to the editor's named pipe or Unix socket
+
+Other options:
+  --version        print the version and exit
+  -h, --help       print this help and exit
+
 Reads the Terraform templatefile() calls and SAM DefinitionSubstitutions
 under the workspace root, so \${...} and %{...} in a definition are checked
 against what fills them.
