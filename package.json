@@ -36,5 +36,8 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",
     "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "jsonata": "2.2.1"
   }
 }
