@@ -6,7 +6,7 @@ import type { TextDocument } from 'vscode-languageserver-textdocument'
 import type { DocumentAnalysis } from './document-analysis.ts'
 import type { StateScope } from './state-graph.ts'
 import type { Supplier } from './substitution-sources/supplier.ts'
-import { overlapsSpan, type ScannedTemplate } from './template-syntax/scan.ts'
+import { loopBinding, overlapsSpan, type ScannedTemplate } from './template-syntax/scan.ts'
 
 // Checks over the whole machine. A template can rename a state, retarget a Next or loop over
 // states, so none of these can be trusted once a span touches the graph, wherever they point.
@@ -86,11 +86,7 @@ export function templateDiagnostics(document: TextDocument, template: ScannedTem
   for (const span of template.spans) {
     if (span.kind === 'skipped') continue
     for (const reference of span.references) {
-      const bound = template.loops.some(
-        (loop) =>
-          reference.start >= loop.start && reference.start < loop.end && loop.bindings.some((binding) => binding.name === reference.name),
-      )
-      if (bound) continue
+      if (loopBinding(template, reference.name, reference.start)) continue
       const missing = known.filter((supplier) => !supplier.variables?.some((v) => v.name === reference.name))
       if (missing.length === 0) continue
       const where = missing.map((supplier) => supplierHeading(supplier, root)).join(', ')

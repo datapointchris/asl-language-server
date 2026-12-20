@@ -25,7 +25,7 @@ import { type AstNode, occurrences, stateAt, writtenName } from './state-graph.t
 import type { Supplier } from './substitution-sources/supplier.ts'
 import { SupplierIndex } from './substitution-sources/workspace.ts'
 import type { Reference } from './template-syntax/hcl.ts'
-import { expressionAt, overlapsSpan } from './template-syntax/scan.ts'
+import { enclosingLoops, expressionAt, loopBinding, overlapsSpan } from './template-syntax/scan.ts'
 import { VERSION } from './version.ts'
 
 const TOKEN_TYPES = ['macro', 'keyword', 'variable']
@@ -156,24 +156,10 @@ function referenceAt(analysis: DocumentAnalysis, offset: number): Reference | un
   return undefined
 }
 
-// The binding a name at this offset resolves to: the innermost enclosing loop that binds it.
-function loopBinding(analysis: DocumentAnalysis, name: string, offset: number): Reference | undefined {
-  let innermost: { binding: Reference; start: number } | undefined
-  for (const loop of analysis.template.loops) {
-    const binding = loop.bindings.find((b) => b.name === name)
-    if (!binding) continue
-    if (offset >= binding.start && offset <= binding.end) return binding
-    if (offset >= loop.start && offset < loop.end && (!innermost || loop.start > innermost.start)) {
-      innermost = { binding, start: loop.start }
-    }
-  }
-  return innermost?.binding
-}
-
 function sameVariable(analysis: DocumentAnalysis, name: string, offset: number): Reference[] {
-  const binding = loopBinding(analysis, name, offset)
+  const binding = loopBinding(analysis.template, name, offset)
   const all = analysis.template.spans.flatMap((span) => (span.kind === 'skipped' ? [] : span.references))
-  const matching = all.filter((r) => r.name === name && loopBinding(analysis, name, r.start) === binding)
+  const matching = all.filter((r) => r.name === name && loopBinding(analysis.template, name, r.start) === binding)
   return binding ? [binding, ...matching] : matching
 }
 
@@ -205,8 +191,7 @@ connection.onCompletion(async ({ textDocument, position }) => {
       })
     }
   }
-  for (const loop of analysis.template.loops) {
-    if (offset < loop.start || offset >= loop.end) continue
+  for (const loop of enclosingLoops(analysis.template, offset)) {
     for (const binding of loop.bindings) {
       items.set(binding.name, {
         label: binding.name,
@@ -233,7 +218,7 @@ connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => 
   const offset = document.offsetAt(position)
   const reference = referenceAt(analysis, offset)
   if (reference) {
-    const binding = loopBinding(analysis, reference.name, offset)
+    const binding = loopBinding(analysis.template, reference.name, offset)
     if (binding) {
       const line = document.positionAt(binding.start).line + 1
       return {
@@ -271,7 +256,7 @@ connection.onDefinition(({ textDocument, position }): Location[] | null => {
   const offset = document.offsetAt(position)
   const reference = referenceAt(analysis, offset)
   if (reference) {
-    const binding = loopBinding(analysis, reference.name, offset)
+    const binding = loopBinding(analysis.template, reference.name, offset)
     if (binding) return [{ uri: document.uri, range: rangeOf(document, binding.start, binding.end) }]
     return suppliersOf(document).list.flatMap((supplier) =>
       (supplier.variables ?? [])

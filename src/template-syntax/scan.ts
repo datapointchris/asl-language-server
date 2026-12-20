@@ -246,6 +246,26 @@ export function expressionAt(template: ScannedTemplate, offset: number): Exclude
   return undefined
 }
 
+// The `%{ for }` loops whose body holds the offset, so whose bindings are in scope there.
+export function enclosingLoops(template: ScannedTemplate, offset: number): LoopScope[] {
+  return template.loops.filter((loop) => offset >= loop.start && offset < loop.end)
+}
+
+// The binding a name at this offset resolves to: the binding itself where the offset is on one,
+// otherwise the innermost enclosing loop that binds the name.
+export function loopBinding(template: ScannedTemplate, name: string, offset: number): Reference | undefined {
+  for (const loop of template.loops) {
+    const binding = loop.bindings.find((b) => b.name === name && offset >= b.start && offset <= b.end)
+    if (binding) return binding
+  }
+  let innermost: { binding: Reference; start: number } | undefined
+  for (const loop of enclosingLoops(template, offset)) {
+    const binding = loop.bindings.find((b) => b.name === name)
+    if (binding && (!innermost || loop.start > innermost.start)) innermost = { binding, start: loop.start }
+  }
+  return innermost?.binding
+}
+
 // Whether [start, end) overlaps a span, or for an empty range, whether `start` lies strictly
 // inside one. Both come to one test: some span starts before `end` and ends after `start`.
 export function overlapsSpan(template: ScannedTemplate, start: number, end: number): boolean {
