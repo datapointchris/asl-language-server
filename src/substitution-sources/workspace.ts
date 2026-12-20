@@ -3,9 +3,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { samSuppliers } from './sam.ts'
+import { kindOfFile } from './kinds.ts'
 import type { Supplier } from './supplier.ts'
-import { type TemplatefileCall, templatefileCalls, terraformSuppliers } from './terraform.ts'
 
 const SKIPPED_DIRECTORIES = new Set([
   '.git',
@@ -30,13 +29,12 @@ interface Listing {
   files: string[]
 }
 
-// The parse is kept beside the text under the same mtime and size, so a lookup re-tokenizes
-// only a file that changed.
+// The parse is kept under the same mtime and size, so a lookup re-tokenizes only a file that
+// changed.
 interface ParsedFile {
   mtimeMs: number
   size: number
-  text: string
-  calls: TemplatefileCall[]
+  suppliersFor: (documentPath: string) => Supplier[]
 }
 
 export class SupplierIndex {
@@ -56,10 +54,7 @@ export class SupplierIndex {
     const suppliers: Supplier[] = []
     for (const file of this.candidateFiles(root)) {
       const parsed = this.read(file)
-      if (parsed === undefined) continue
-      if (file.endsWith('.tf')) {
-        if (parsed.calls.length > 0) suppliers.push(...terraformSuppliers(parsed.calls, parsed.text, file, documentPath))
-      } else suppliers.push(...samSuppliers(parsed.text, file, documentPath))
+      if (parsed !== undefined) suppliers.push(...parsed.suppliersFor(documentPath))
     }
     return suppliers.some((s) => s.matchedBy === 'path') ? suppliers.filter((s) => s.matchedBy === 'path') : suppliers
   }
@@ -82,7 +77,7 @@ export class SupplierIndex {
         entries++
         if (entry.isDirectory()) {
           if (!SKIPPED_DIRECTORIES.has(entry.name)) pending.push(path.join(directory, entry.name))
-        } else if (/\.(tf|ya?ml)$/.test(entry.name) && !/\.asl\.ya?ml$/.test(entry.name)) {
+        } else if (kindOfFile(entry.name) && !/\.asl\.ya?ml$/.test(entry.name)) {
           files.push(path.join(directory, entry.name))
         }
       }
@@ -93,6 +88,8 @@ export class SupplierIndex {
   }
 
   private read(file: string): ParsedFile | undefined {
+    const kind = kindOfFile(file)
+    if (kind === undefined) return undefined
     let stat: fs.Stats
     try {
       stat = fs.statSync(file)
@@ -102,8 +99,7 @@ export class SupplierIndex {
     const cached = this.files.get(file)
     if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached
     const text = fs.readFileSync(file, 'utf8')
-    const calls = file.endsWith('.tf') && text.includes('templatefile') ? templatefileCalls(text) : []
-    const parsed = { mtimeMs: stat.mtimeMs, size: stat.size, text, calls }
+    const parsed = { mtimeMs: stat.mtimeMs, size: stat.size, suppliersFor: kind.read(text, file) }
     this.files.set(file, parsed)
     return parsed
   }

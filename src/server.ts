@@ -22,6 +22,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument'
 import { diagnose, supplierHeading } from './diagnostics.ts'
 import { analyze, type DocumentAnalysis } from './document-analysis.ts'
 import { type AstNode, occurrences, stateAt, writtenName } from './state-graph.ts'
+import { SOURCE_KINDS, sourceKindOf } from './substitution-sources/kinds.ts'
 import type { Supplier } from './substitution-sources/supplier.ts'
 import { SupplierIndex } from './substitution-sources/workspace.ts'
 import type { Reference } from './template-syntax/hcl.ts'
@@ -31,7 +32,7 @@ import { VERSION } from './version.ts'
 const TOKEN_TYPES = ['macro', 'keyword', 'variable']
 const VALIDATION_DELAY_MS = 200
 const TEMPLATE_COMPLETION = 'template-variable'
-const SUPPLIER_GLOBS = ['**/*.tf', '**/*.{yaml,yml}']
+const SUPPLIER_GLOBS = Object.values(SOURCE_KINDS).flatMap((kind) => kind.extensions.map((extension) => `**/*.${extension}`))
 
 const connection = createConnection(ProposedFeatures.all)
 const documents = new TextDocuments(TextDocument)
@@ -208,7 +209,7 @@ connection.onCompletion(async ({ textDocument, position }) => {
 connection.onCompletionResolve((item) => (item.data === TEMPLATE_COMPLETION ? item : jsonService.doResolve(item)))
 
 function codeBlock(supplier: Supplier, body: string): string {
-  return `\`\`\`${supplier.kind === 'terraform' ? 'hcl' : 'yaml'}\n${body}\n\`\`\``
+  return `\`\`\`${sourceKindOf(supplier).fenceLanguage}\n${body}\n\`\`\``
 }
 
 connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => {

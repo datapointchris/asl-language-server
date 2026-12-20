@@ -5,6 +5,7 @@ import { type Diagnostic, DiagnosticSeverity } from 'vscode-languageserver'
 import type { TextDocument } from 'vscode-languageserver-textdocument'
 import type { DocumentAnalysis } from './document-analysis.ts'
 import type { StateScope } from './state-graph.ts'
+import { sourceKindOf } from './substitution-sources/kinds.ts'
 import type { Supplier } from './substitution-sources/supplier.ts'
 import { loopBinding, overlapsSpan, type ScannedTemplate } from './template-syntax/scan.ts'
 
@@ -106,6 +107,6 @@ export function templateDiagnostics(document: TextDocument, template: ScannedTem
 
 /** Names a supplier and where it sits, as `<call or expression> at <file>:<line>`, for every message and hover that cites one. */
 export function supplierHeading(supplier: Supplier, root: string): string {
-  const described = supplier.kind === 'terraform' ? 'templatefile()' : supplier.variablesExpression
+  const described = sourceKindOf(supplier).describe(supplier)
   return `${described} at ${path.relative(root, supplier.file)}:${supplier.position.line + 1}`
 }

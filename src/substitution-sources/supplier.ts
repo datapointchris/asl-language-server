@@ -1,5 +1,7 @@
 // A supplier is whatever fills a definition's `${...}`: a templatefile() call or a SAM state machine.
 
+import type { SourceKindName } from './kinds.ts'
+
 export interface Position {
   line: number
   character: number
@@ -14,7 +16,7 @@ export interface SuppliedVariable {
 }
 
 export interface Supplier {
-  kind: 'terraform' | 'sam'
+  kind: SourceKindName
   file: string
   position: Position
   // Undefined when the supplier passes something whose keys cannot be read, such as `local.vars`.
