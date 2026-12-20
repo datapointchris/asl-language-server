@@ -1,4 +1,4 @@
-// The executable's entry. It answers --version and --help, and refuses a start with no
+// The executable's entry. It answers --version and --help, and refuses a start with no usable
 // transport, before the language libraries load. The server and the libraries it imports are
 // most of the bundle, and loading them costs a quarter of a second that none of those three needs.
 
@@ -37,10 +37,39 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
   process.stdout.write(USAGE)
   process.exit(0)
 }
-const args = process.argv.slice(2)
-if (!args.some((arg) => TRANSPORTS.some((flag) => arg.startsWith(flag)))) {
-  process.stderr.write(refusal(args))
+const refused = transportRefusal(process.argv.slice(2))
+if (refused !== undefined) {
+  process.stderr.write(refused)
   process.exit(2)
+}
+
+// Reads the transport the way vscode-languageserver's createConnection reads argv: the first
+// argument that is --stdio or --node-ipc, or --socket or --pipe with its value after '=' or as
+// the next argument. Returns the refusal for any start the library could not make, because the
+// library answers one with a thrown stack trace.
+function transportRefusal(args: string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--stdio' || arg === '--node-ipc') return undefined
+    const flag = arg.split('=')[0]
+    if (flag !== '--socket' && flag !== '--pipe') continue
+    const value = arg === flag ? args[i + 1] : arg.slice(flag.length + 1)
+    const problem = flag === '--socket' ? portProblem(value) : pipeProblem(value, arg !== flag)
+    return problem === undefined ? undefined : `asl-language-server: ${problem}\nRun 'asl-language-server --help' for usage.\n`
+  }
+  return refusal(args)
+}
+
+function portProblem(value: string | undefined): string | undefined {
+  if (value === undefined || value === '') return '--socket needs a port, as --socket=<port>'
+  const port = /^\d+$/.test(value) ? Number(value) : NaN
+  return port >= 1 && port <= 65535 ? undefined : `--socket takes a port from 1 to 65535, not '${value}'`
+}
+
+function pipeProblem(value: string | undefined, afterEquals: boolean): string | undefined {
+  if (value === undefined || value === '') return '--pipe needs a name, as --pipe=<name>'
+  // The library keeps only the text before a second '=', so it would open a different pipe.
+  return afterEquals && value.includes('=') ? `--pipe=<name> takes a name with no '=', not '${value}'` : undefined
 }
 
 // The error for a start with no transport. It names the first argument it refused, as a flag
