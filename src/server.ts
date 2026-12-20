@@ -25,7 +25,7 @@ import { type AstNode, occurrences, stateAt, writtenName } from './state-graph.t
 import type { Supplier } from './substitution-sources/supplier.ts'
 import { SupplierIndex } from './substitution-sources/workspace.ts'
 import type { Reference } from './template-syntax/hcl.ts'
-import { overlapsSpan, type Span } from './template-syntax/scan.ts'
+import { expressionAt, overlapsSpan } from './template-syntax/scan.ts'
 import { VERSION } from './version.ts'
 
 const TOKEN_TYPES = ['macro', 'keyword', 'variable']
@@ -143,14 +143,6 @@ documents.onDidClose(({ document }) => {
   void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] })
 })
 
-// The template span whose expression holds the offset, including one still being typed.
-function expressionAt(spans: Span[], offset: number): Exclude<Span, { kind: 'skipped' }> | undefined {
-  for (const span of spans) {
-    if (span.kind !== 'skipped' && offset >= span.expressionStart && offset <= span.expressionEnd) return span
-  }
-  return undefined
-}
-
 function referenceAt(analysis: DocumentAnalysis, offset: number): Reference | undefined {
   for (const span of analysis.template.spans) {
     if (span.kind === 'skipped') continue
@@ -190,7 +182,7 @@ connection.onCompletion(async ({ textDocument, position }) => {
   if (!document) return null
   const analysis = analysisOf(document)
   const offset = document.offsetAt(position)
-  const span = expressionAt(analysis.template.spans, offset)
+  const span = expressionAt(analysis.template, offset)
   if (!span) return serviceFor(analysis).doComplete(analysis.masked, position, analysis.jsonDocument)
 
   const text = document.getText()
@@ -264,7 +256,7 @@ connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => 
       range: rangeOf(document, reference.start, reference.end),
     }
   }
-  if (expressionAt(analysis.template.spans, offset)) return null
+  if (expressionAt(analysis.template, offset)) return null
   return serviceFor(analysis).doHover(analysis.masked, position, analysis.jsonDocument)
 })
 

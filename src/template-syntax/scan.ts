@@ -238,8 +238,12 @@ function indexOrEnd(text: string, needle: string, from: number, limit = text.len
   return found === -1 || found > limit ? limit : found
 }
 
-export function spanAt(spans: Span[], offset: number): Span | undefined {
-  return spans.find((span) => span.kind !== 'skipped' && offset >= span.start && offset <= span.end)
+// The template span whose expression holds the offset, including one still being typed.
+export function expressionAt(template: ScannedTemplate, offset: number): Exclude<Span, { kind: 'skipped' }> | undefined {
+  for (const span of template.spans) {
+    if (span.kind !== 'skipped' && offset >= span.expressionStart && offset <= span.expressionEnd) return span
+  }
+  return undefined
 }
 
 // Whether [start, end) overlaps a span, or for an empty range, whether `start` lies strictly
