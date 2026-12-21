@@ -39,5 +39,9 @@
   },
   "overrides": {
     "jsonata": "2.2.1"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
   }
 }

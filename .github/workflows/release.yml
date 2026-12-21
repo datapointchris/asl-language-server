@@ -51,7 +51,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - run: npm ci
+      # Runs only the dependency install scripts that package.json's allowScripts approves.
+      - run: npm ci --strict-allow-scripts
 
       # package.json holds 0.0.0 in git. This sets the real version in the
       # tag-checked-out working tree, where the build stamps it into --version,
