@@ -49,7 +49,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: npm
 
       # Runs only the dependency install scripts that package.json's allowScripts approves.
       - run: npm ci --strict-allow-scripts
