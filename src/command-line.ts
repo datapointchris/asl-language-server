@@ -1,5 +1,5 @@
-// The executable's entry. It answers --version and --help, and refuses a start with no usable
-// transport, before the language libraries load. The server and the libraries it imports are
+// The executable's entry. It answers --version and --help, and refuses any argument it cannot
+// act on, before the language libraries load. The server and the libraries it imports are
 // most of the bundle, and loading them costs a quarter of a second that none of those three needs.
 
 import { VERSION } from './version.ts'
@@ -18,6 +18,8 @@ Transports, one per start:
   --pipe=<name>    connect to the editor's named pipe or Unix socket
 
 Other options:
+  --clientProcessId=<pid>
+                   exit once that process ends, as an editor may pass it
   --version        print the version and exit
   -h, --help       print this help and exit
 
@@ -27,7 +29,8 @@ against what fills them.
 `
 
 const TRANSPORTS = ['--stdio', '--node-ipc', '--socket', '--pipe']
-const FLAGS = [...TRANSPORTS, '--version', '--help']
+const CLIENT_PROCESS_ID = '--clientProcessId'
+const FLAGS = [...TRANSPORTS, CLIENT_PROCESS_ID, '--version', '--help']
 
 if (process.argv.includes('--version')) {
   process.stdout.write(`${VERSION}\n`)
@@ -37,27 +40,42 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
   process.stdout.write(USAGE)
   process.exit(0)
 }
-const refused = transportRefusal(process.argv.slice(2))
+const refused = argumentRefusal(process.argv.slice(2))
 if (refused !== undefined) {
   process.stderr.write(refused)
   process.exit(2)
 }
 
-// Reads the transport the way vscode-languageserver's createConnection reads argv: the first
-// argument that is --stdio or --node-ipc, or --socket or --pipe with its value after '=' or as
-// the next argument. Returns the refusal for any start the library could not make, because the
-// library answers one with a thrown stack trace.
-function transportRefusal(args: string[]): string | undefined {
+// Accepts exactly one transport and an optional --clientProcessId, which are the arguments
+// vscode-languageserver reads from argv. --socket, --pipe and --clientProcessId take their value
+// after '=' or as the next argument, as the library reads them. Returns the refusal for anything
+// else, because the library would ignore it without a word or answer it with a thrown stack trace.
+function argumentRefusal(args: string[]): string | undefined {
+  let transport: string | undefined
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
-    if (arg === '--stdio' || arg === '--node-ipc') return undefined
     const flag = arg.split('=')[0]
-    if (flag !== '--socket' && flag !== '--pipe') continue
-    const value = arg === flag ? args[i + 1] : arg.slice(flag.length + 1)
-    const problem = flag === '--socket' ? portProblem(value) : pipeProblem(value, arg !== flag)
-    return problem === undefined ? undefined : `asl-language-server: ${problem}\nRun 'asl-language-server --help' for usage.\n`
+    let problem: string | undefined
+    if (flag === '--socket' || flag === '--pipe' || flag === CLIENT_PROCESS_ID) {
+      const value = arg === flag ? args[++i] : arg.slice(flag.length + 1)
+      if (flag === '--socket') problem = portProblem(value)
+      else if (flag === '--pipe') problem = pipeProblem(value, arg !== flag)
+      else problem = processIdProblem(value)
+    } else if (arg !== '--stdio' && arg !== '--node-ipc') {
+      return refusal(arg)
+    }
+    if (problem === undefined && flag !== CLIENT_PROCESS_ID) {
+      if (transport !== undefined) problem = `it starts on one transport, and got ${transport} and ${flag}`
+      transport = flag
+    }
+    if (problem !== undefined) return `asl-language-server: ${problem}\nRun 'asl-language-server --help' for usage.\n`
   }
-  return refusal(args)
+  return transport === undefined ? refusal(undefined) : undefined
+}
+
+function processIdProblem(value: string | undefined): string | undefined {
+  if (value === undefined || value === '') return `${CLIENT_PROCESS_ID} needs a process id, as ${CLIENT_PROCESS_ID}=<pid>`
+  return /^\d+$/.test(value) ? undefined : `${CLIENT_PROCESS_ID} takes a process id, not '${value}'`
 }
 
 function portProblem(value: string | undefined): string | undefined {
@@ -72,13 +90,12 @@ function pipeProblem(value: string | undefined, afterEquals: boolean): string | 
   return afterEquals && value.includes('=') ? `--pipe=<name> takes a name with no '=', not '${value}'` : undefined
 }
 
-// The error for a start with no transport. It names the first argument it refused, as a flag
-// where it starts with '-' and otherwise as a file the server does not take, and the transports
-// it takes. It suggests any flag that is a prefix or near spelling of that argument, and points
-// at --help for usage.
-function refusal(args: string[]): string {
+// The error for an argument the server does not take, or for a start with no transport when
+// `refused` is undefined. It names the argument as a flag where it starts with '-' and otherwise
+// as a file the server does not take, and the transports it takes. It suggests any flag that is a
+// prefix or near spelling of that argument, and points at --help for usage.
+function refusal(refused: string | undefined): string {
   const lines: string[] = []
-  const refused = args[0]
   if (refused === undefined) {
     lines.push('asl-language-server: no transport given')
   } else {
