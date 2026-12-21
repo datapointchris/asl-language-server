@@ -39,22 +39,24 @@ interface Resource {
   Properties?: { DefinitionUri?: unknown; DefinitionSubstitutions?: unknown }
 }
 
-export function samSuppliers(templateText: string, templatePath: string, documentPath: string): Supplier[] {
-  if (!templateText.includes('AWS::Serverless::StateMachine')) return []
+// Parses the template once and returns what answers which of its state machines fill one
+// definition. Only the comparison of each DefinitionUri with the definition's path depends on the
+// definition, so that comparison is all a lookup does.
+export function samSuppliers(templateText: string, templatePath: string): (documentPath: string) => Supplier[] {
+  if (!templateText.includes('AWS::Serverless::StateMachine')) return () => []
   let parsed: unknown
   try {
     parsed = yaml.load(templateText, { schema: SCHEMA })
   } catch {
-    return []
+    return () => []
   }
   const resources = (parsed as { Resources?: Record<string, Resource> } | undefined)?.Resources ?? {}
   const lineStarts = lineOffsets(templateText)
-  const suppliers: Supplier[] = []
+  const machines: Array<{ definitionPath: string; supplier: Supplier }> = []
 
   for (const [logicalId, resource] of Object.entries(resources)) {
     const uri = resource?.Properties?.DefinitionUri
     if (resource?.Type !== 'AWS::Serverless::StateMachine' || typeof uri !== 'string') continue
-    if (path.resolve(path.dirname(templatePath), uri) !== documentPath) continue
 
     const resourceStart = Math.max(0, templateText.search(new RegExp(`^\\s+${escape(logicalId)}\\s*:`, 'm')))
     const substitutionsStart = templateText.indexOf('DefinitionSubstitutions', resourceStart)
@@ -75,17 +77,20 @@ export function samSuppliers(templateText: string, templatePath: string, documen
             }
           })
         : []
-    suppliers.push({
-      kind: 'sam',
-      file: templatePath,
-      position: positionAt(lineStarts, resourceStart),
-      variables,
-      variablesExpression: `${logicalId}.DefinitionSubstitutions`,
-      matchedBy: 'path',
-      unknownIs: 'warning',
+    machines.push({
+      definitionPath: path.resolve(path.dirname(templatePath), uri),
+      supplier: {
+        kind: 'sam',
+        file: templatePath,
+        position: positionAt(lineStarts, resourceStart),
+        variables,
+        variablesExpression: `${logicalId}.DefinitionSubstitutions`,
+        matchedBy: 'path',
+        unknownIs: 'warning',
+      },
     })
   }
-  return suppliers
+  return (documentPath) => machines.filter((machine) => machine.definitionPath === documentPath).map((machine) => machine.supplier)
 }
 
 function escape(text: string): string {

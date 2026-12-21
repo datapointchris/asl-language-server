@@ -113,33 +113,38 @@ export function pathPattern(pathString: string, callerDirectory: string): RegExp
   return new RegExp(`^${escaped}$`)
 }
 
-export function terraformSuppliers(calls: TemplatefileCall[], hcl: string, callerPath: string, documentPath: string): Supplier[] {
+// Builds each call's supplier once per file, and compiles its path argument once against the
+// calling file's directory, which is fixed. A lookup then only tests one definition's path
+// against each call.
+export function terraformSuppliers(calls: TemplatefileCall[], hcl: string, callerPath: string): (documentPath: string) => Supplier[] {
+  if (calls.length === 0) return () => []
   const callerDirectory = path.dirname(callerPath)
-  let lineStarts: number[] | undefined
-  const suppliers: Supplier[] = []
-  for (const call of calls) {
-    const exact = call.pathString !== undefined && pathPattern(call.pathString, callerDirectory).test(documentPath)
-    const byName = call.pathString === undefined && call.pathExpression.includes(path.basename(documentPath))
-    if (!exact && !byName) continue
-    const starts = (lineStarts ??= lineOffsets(hcl))
-    const variables = call.variables?.map((entry): SuppliedVariable => ({
-      name: entry.name,
-      value: entry.value,
-      file: callerPath,
-      position: positionAt(starts, entry.start),
-      endPosition: positionAt(starts, entry.end),
-    }))
-    suppliers.push({
-      kind: 'terraform',
+  const starts = lineOffsets(hcl)
+  const prepared = calls.map((call) => ({
+    pathExpression: call.pathExpression,
+    pattern: call.pathString === undefined ? undefined : pathPattern(call.pathString, callerDirectory),
+    supplier: {
+      kind: 'terraform' as const,
       file: callerPath,
       position: positionAt(starts, call.start),
-      variables,
+      variables: call.variables?.map((entry): SuppliedVariable => ({
+        name: entry.name,
+        value: entry.value,
+        file: callerPath,
+        position: positionAt(starts, entry.start),
+        endPosition: positionAt(starts, entry.end),
+      })),
       variablesExpression: call.variablesExpression,
-      matchedBy: exact ? 'path' : 'filename',
-      unknownIs: 'error',
+      unknownIs: 'error' as const,
+    },
+  }))
+  return (documentPath) => {
+    const fileName = path.basename(documentPath)
+    return prepared.flatMap(({ pathExpression, pattern, supplier }): Supplier[] => {
+      if (pattern !== undefined) return pattern.test(documentPath) ? [{ ...supplier, matchedBy: 'path' }] : []
+      return pathExpression.includes(fileName) ? [{ ...supplier, matchedBy: 'filename' }] : []
     })
   }
-  return suppliers
 }
 
 export function lineOffsets(text: string): number[] {

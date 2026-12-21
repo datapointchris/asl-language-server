@@ -29,8 +29,9 @@ interface Listing {
   files: string[]
 }
 
-// The parse is kept under the same mtime and size, so a lookup re-tokenizes only a file that
-// changed.
+// The parse is kept under the same mtime and size, so a lookup re-reads and re-parses only a file
+// that changed. The stat each lookup makes is that key's check, since a client may send no
+// notice of a changed file.
 interface ParsedFile {
   mtimeMs: number
   size: number

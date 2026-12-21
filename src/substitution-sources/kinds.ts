@@ -21,16 +21,13 @@ export interface SourceKind {
 export const SOURCE_KINDS = {
   terraform: {
     extensions: ['tf'],
-    read(text: string, file: string) {
-      const calls = text.includes('templatefile') ? templatefileCalls(text) : []
-      return (documentPath: string) => (calls.length > 0 ? terraformSuppliers(calls, text, file, documentPath) : [])
-    },
+    read: (text: string, file: string) => terraformSuppliers(text.includes('templatefile') ? templatefileCalls(text) : [], text, file),
     describe: () => 'templatefile()',
     fenceLanguage: 'hcl',
   },
   sam: {
     extensions: ['yaml', 'yml'],
-    read: (text: string, file: string) => (documentPath: string) => samSuppliers(text, file, documentPath),
+    read: samSuppliers,
     describe: (supplier: Supplier) => supplier.variablesExpression,
     fenceLanguage: 'yaml',
   },
