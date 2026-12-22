@@ -1,7 +1,10 @@
 import { chmodSync, readFileSync } from 'node:fs'
 import { build, type Plugin } from 'esbuild'
 
-const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+const { version, engines } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+  version: string
+  engines: { node: string }
+}
 const OUTFILE = 'dist/asl-language-server.cjs'
 
 // Two of yaml-language-server's imports are redirected to smaller builds of the same code.
@@ -31,7 +34,8 @@ await build({
   outfile: OUTFILE,
   bundle: true,
   platform: 'node',
-  target: 'node20',
+  // `>=N` becomes `nodeN`. esbuild refuses what any other form of range becomes.
+  target: engines.node.replace('>=', 'node'),
   format: 'cjs',
   mainFields: ['module', 'main'],
   plugins: [redirectYamlLanguageServerImports],
