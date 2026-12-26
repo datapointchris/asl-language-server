@@ -40,7 +40,8 @@ await build({
   mainFields: ['module', 'main'],
   plugins: [redirectYamlLanguageServerImports],
   banner: { js: '#!/usr/bin/env node' },
-  define: { ASL_LANGUAGE_SERVER_VERSION: JSON.stringify(version) },
+  // package.json holds 0.0.0 outside a release build, which would read as a real release.
+  define: { ASL_LANGUAGE_SERVER_VERSION: JSON.stringify(version === '0.0.0' ? 'dev' : version) },
   legalComments: 'eof',
   logLevel: 'warning',
 })

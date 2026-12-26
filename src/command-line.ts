@@ -33,7 +33,7 @@ const CLIENT_PROCESS_ID = '--clientProcessId'
 const FLAGS = [...TRANSPORTS, CLIENT_PROCESS_ID, '--version', '--help']
 
 if (process.argv.includes('--version')) {
-  process.stdout.write(`${VERSION}\n`)
+  process.stdout.write(`asl-language-server ${VERSION}\n`)
   process.exit(0)
 }
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
