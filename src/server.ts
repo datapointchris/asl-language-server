@@ -21,6 +21,7 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument'
 import { diagnose, supplierHeading } from './diagnostics.ts'
 import { analyze, type DocumentAnalysis } from './document-analysis.ts'
+import { editorSocket } from './editor-socket.ts'
 import { type AstNode, occurrences, stateAt, writtenName } from './state-graph.ts'
 import { SOURCE_KINDS, sourceKindOf } from './substitution-sources/kinds.ts'
 import type { Supplier } from './substitution-sources/supplier.ts'
@@ -34,7 +35,8 @@ const VALIDATION_DELAY_MS = 200
 const TEMPLATE_COMPLETION = 'template-variable'
 const SUPPLIER_GLOBS = Object.values(SOURCE_KINDS).flatMap((kind) => kind.extensions.map((extension) => `**/*.${extension}`))
 
-const connection = createConnection(ProposedFeatures.all)
+const socket = editorSocket(process.argv.slice(2))
+const connection = socket ? createConnection(ProposedFeatures.all, socket, socket) : createConnection(ProposedFeatures.all)
 const documents = new TextDocuments(TextDocument)
 const suppliers = new SupplierIndex((message) => connection.console.log(message))
 const analyses = new Map<string, { version: number; analysis: DocumentAnalysis }>()

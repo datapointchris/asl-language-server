@@ -47,6 +47,8 @@ or Map processor may reuse an outer name, and `test/state-graph.test.ts` pins th
   that. The argument check reads argv the way `vscode-languageserver` does. It takes exactly one
   transport and an optional `--clientProcessId`. So the check refuses, with exit 2, each value
   that the library would throw on or ignore, a second transport, and any other argument.
+  `src/editor-socket.ts` opens `--socket` and `--pipe` itself, because the library has no handler
+  for a connect that fails. A failed connect prints where it tried and exits 4.
 - **Two prettiers are installed on purpose.** yaml-language-server needs its own 2.0.5, nested
   under it. The root prettier 3 is the repo's formatter. A dev dependency on `prettier` with no
   version range resolves to the hoisted 2.0.5 and breaks `eslint-plugin-prettier`.

@@ -23,6 +23,12 @@ Other options:
   --version        print the version and exit
   -h, --help       print this help and exit
 
+Exit status:
+  0  the editor sent shutdown, then exit
+  1  the editor sent exit or closed the connection without a shutdown
+  2  an argument it cannot act on
+  4  --socket or --pipe reached no editor; start it once the editor listens
+
 Reads the Terraform templatefile() calls and SAM DefinitionSubstitutions
 under the workspace root, so \${...} and %{...} in a definition are checked
 against what fills them.
